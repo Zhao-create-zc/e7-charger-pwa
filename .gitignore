@@ -1,0 +1,13 @@
+# 部署到 GitHub Pages 仅包含 PWA 网页文件
+# 以下目录/文件不参与版本控制与部署
+android-package/
+node_modules/
+legacy/
+tests/
+计划.md
+README.md
+package-lock.json
+*.apk
+*.log
+.DS_Store
+Thumbs.db

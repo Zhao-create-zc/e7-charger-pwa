@@ -1,0 +1,1070 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <!-- 移动端优先：禁止缩放，适配刘海屏与手势条 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#e9f0fc" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>⚡ 领汇 E7 用车助手</title>
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="css/app.css" />
+  <!-- 基础模块：配置与统一存储 -->
+  <script src="js/config.js"></script>
+  <script src="js/storage.js"></script>
+  <!-- 业务模块：计算 / 智能模型 / 账本 / 统计 -->
+  <script src="js/calculator.js"></script>
+  <script src="js/calibration.js"></script>
+  <script src="js/ledger.js"></script>
+  <script src="js/statistics.js"></script>
+</head>
+<body>
+  <!-- 动态光斑背景 -->
+  <div class="glow g1"></div>
+  <div class="glow g2"></div>
+  <div class="glow g3"></div>
+
+  <div class="app">
+    <!-- 标题 + 参数胶囊 -->
+    <div class="app-title anim" style="--d:.02s">
+      <h1 id="mainTitle">⚡ 领汇E7 充电费用计算器</h1>
+      <div class="tags">
+        <span class="tag">🔋 电池 <b>57.6 kWh</b></span>
+        <span class="tag" id="modelTag">📐 理论模型 · 损耗 <b>11.8%</b></span>
+      </div>
+      <div><span class="mode-badge charge" id="modeBadge">🔋 充电计算</span></div>
+    </div>
+
+    <!-- 输入区 -->
+    <div class="card anim" style="--d:.08s">
+      <div class="grid2">
+        <div class="input-group">
+          <span class="input-label">起始电量</span>
+          <div class="input-wrap" id="wrapStart">
+            <input id="startPct" type="number" inputmode="decimal" value="" placeholder="0" min="0" max="100" />
+            <span class="unit">%</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <span class="input-label">结束电量</span>
+          <div class="input-wrap" id="wrapEnd">
+            <input id="endPct" type="number" inputmode="decimal" value="" placeholder="100" min="0" max="100" />
+            <span class="unit">%</span>
+          </div>
+        </div>
+        <div class="input-group full">
+          <span class="input-label">电价</span>
+          <div class="input-wrap" id="wrapPrice">
+            <input id="price" type="number" inputmode="decimal" value="" placeholder="0.00" min="0" step="0.01" />
+            <span class="unit">元/度</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 电池可视化 -->
+      <div class="battery-visual">
+        <div class="bv-title">
+          <span id="bvTitle">充电区间</span>
+          <b id="bvRange">--</b>
+        </div>
+        <div class="battery">
+          <div class="battery-body"><div class="bar-fill" id="barFill"></div></div>
+          <div class="battery-nub"></div>
+        </div>
+        <div class="bar-ticks">
+          <span>0</span><span>25</span><span>50</span><span>75</span><span>100</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 错误提示 -->
+    <span class="error-msg" id="errorMsg"></span>
+
+    <!-- 计算按钮 -->
+    <button class="calc-btn ripple anim" style="--d:.14s" id="calcBtn" onclick="calculate(true)">💰 开始计算</button>
+
+    <!-- 结果区 -->
+    <div class="card anim" id="resultCard" style="--d:.2s">
+      <div class="result-head">
+        <span class="result-title">📊 计算结果</span>
+      </div>
+      <div class="model-tip" id="modelTip" style="display:none"></div>
+      <div class="stats">
+        <div class="stat">
+          <span class="s-label" id="stat1Label">① 电池充入电量</span>
+          <span class="s-value"><span id="chargeKwh">-</span><small>度</small></span>
+        </div>
+        <div class="stat">
+          <span class="s-label" id="stat2Label">② 电表计费电量</span>
+          <span class="s-value"><span id="meterKwh">-</span><small>度</small></span>
+        </div>
+      </div>
+      <div class="total-row" id="totalRow">
+        <span class="t-label" id="totalLabel">③ 预估总费用</span>
+        <span class="t-value"><span id="totalCost">-</span><small>元</small></span>
+      </div>
+      <button class="copy-btn ripple" id="copyBtn" onclick="copyResult()">📋 复制本次结果</button>
+    </div>
+
+    <!-- 历史记录 -->
+    <div class="history anim" style="--d:.22s">
+      <div class="history-title">
+        <span>📜 历史记录</span>
+        <button class="hist-clear" onclick="clearHistory()">清空</button>
+      </div>
+      <div class="hist-list" id="histList"></div>
+    </div>
+
+    <!-- 快速入口 -->
+    <div class="quick-row anim" style="--d:.26s">
+      <button class="quick-btn ripple" onclick="openLedger()">📒 充电账本</button>
+      <button class="quick-btn ripple" onclick="openStats()">📊 电耗统计</button>
+      <button class="quick-btn ripple" onclick="openModel()">🧠 实测模型</button>
+      <button class="quick-btn ripple" onclick="openSettings()">⚙️ 设置</button>
+    </div>
+
+    <!-- 底部：校准入口 + 折叠说明 -->
+    <div class="bottom-row anim" style="--d:.26s">
+      <button class="calib-open-btn ripple" onclick="openCalib()">🔧 校准损耗率</button>
+      <button class="hint-btn ripple" onclick="openHint()">💡 使用说明</button>
+    </div>
+
+    <p class="footer anim" style="--d:.32s">* 损耗率 <span id="footLossRate">11.8%</span> 已按实际充电实测校准</p>
+  </div>
+
+  <!-- 校准弹窗 -->
+  <div class="modal-mask" id="calibMask" onclick="closeCalib(event)">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>🔧 损耗率校准</span>
+        <button class="modal-close" onclick="closeCalib()">✕</button>
+      </div>
+      <p class="calib-desc">输入最近一次真实充电记录，自动反算实际损耗率并应用到计算。</p>
+      <div class="calib-grid">
+        <div class="input-group">
+          <span class="input-label">起始电量</span>
+          <div class="input-wrap" id="wrapCalStart">
+            <input id="calStart" type="number" inputmode="decimal" value="" placeholder="0" min="0" max="100" />
+            <span class="unit">%</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <span class="input-label">结束电量</span>
+          <div class="input-wrap" id="wrapCalEnd">
+            <input id="calEnd" type="number" inputmode="decimal" value="" placeholder="100" min="0" max="100" />
+            <span class="unit">%</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <span class="input-label">电价</span>
+          <div class="input-wrap" id="wrapCalPrice">
+            <input id="calPrice" type="number" inputmode="decimal" value="" placeholder="0.00" min="0" step="0.01" />
+            <span class="unit">元/度</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <span class="input-label">实际花费</span>
+          <div class="input-wrap" id="wrapCalSpent">
+            <input id="calSpent" type="number" inputmode="decimal" value="" placeholder="0.00" min="0" step="0.01" />
+            <span class="unit">元</span>
+          </div>
+        </div>
+      </div>
+      <span class="error-msg" id="calibError"></span>
+      <div class="calib-result" id="calibResult"></div>
+      <button class="calc-btn calib-btn ripple" onclick="calibrate()">🔋 校准损耗率</button>
+    </div>
+  </div>
+
+  <!-- 使用说明弹窗 -->
+  <div class="modal-mask" id="hintMask" onclick="closeHint(event)">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>💡 使用说明</span>
+        <button class="modal-close" onclick="closeHint()">✕</button>
+      </div>
+      <p class="calib-desc">
+        · 电量范围 0~100%；<b style="color:var(--primary)">结束 &gt; 起始</b> = 充电，<b style="color:var(--primary)">起始 &gt; 结束</b> = 耗电；<br/><br/>
+        · 建议在 20%~80% 区间充电，保护电池；<br/><br/>
+        · 损耗率当前为 <b id="hintLossRate" style="color:var(--primary);font-size:15px;">11.8%</b>，可校准更新；<br/><br/>
+        · 点「开始计算」会把结果存入历史记录，可随时查看或清空。
+      </p>
+    </div>
+  </div>
+
+  <script>
+    // ========== 固定参数（从持久化设置恢复） ==========
+    const settings = window.E7Storage.getSettings();
+    const BATTERY_KWH = settings.batteryCapacity || 57.6;   // 电池总容量
+    let LOSS_RATE = typeof settings.lossRate === 'number' ? settings.lossRate : 0.118;   // 损耗率（可校准、持久化）
+
+    const startInput = document.getElementById('startPct');
+    const endInput   = document.getElementById('endPct');
+    const priceInput = document.getElementById('price');
+    const errorMsg   = document.getElementById('errorMsg');
+
+    // ========== 数字滚动动画（带竞态保护：新计算会取消旧动画） ==========
+    function animateNumber(el, target, duration = 650) {
+      const token = (el._animToken = (el._animToken || 0) + 1);
+      const startTime = performance.now();
+      function frame(now) {
+        if (el._animToken !== token) return;   // 已被更新的计算取代，停止旧动画
+        const p = Math.min((now - startTime) / duration, 1);
+        const eased = 1 - Math.pow(1 - p, 3);   // easeOutCubic
+        el.textContent = (target * eased).toFixed(2);
+        if (p < 1) requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    }
+
+    // ========== 模式文案（充电 / 耗电） ==========
+    const MODE_TEXTS = {
+      charge: {
+        title: '⚡ 领汇E7 充电费用计算器',
+        bvLabel: '充电区间',
+        s1: '① 电池充入电量',
+        s2: '② 电表计费电量',
+        total: '③ 预估总费用'
+      },
+      discharge: {
+        title: '⚡ 领汇E7 耗电费用计算器',
+        bvLabel: '放电区间',
+        s1: '① 本段电池耗电',
+        s2: '② 补回预计需电',
+        total: '③ 本次耗电成本'
+      }
+    };
+    let currentMode = 'charge';
+
+    // 由起始/结束电量推断当前模式，并同步所有 UI 文案 + 徽章
+    function updateMode() {
+      const s = parseFloat(startInput.value);
+      const e = parseFloat(endInput.value);
+      let mode = 'charge';
+      if (!isNaN(s) && !isNaN(e) && s >= 0 && s <= 100 && e >= 0 && e <= 100) {
+        if (s > e) mode = 'discharge';
+        else if (e > s) mode = 'charge';
+      }
+      const changed = currentMode !== mode;
+      currentMode = mode;
+      const t = MODE_TEXTS[mode];
+      document.getElementById('mainTitle').textContent = t.title;
+      document.getElementById('bvTitle').textContent   = t.bvLabel;
+      document.getElementById('stat1Label').textContent = t.s1;
+      document.getElementById('stat2Label').textContent = t.s2;
+      document.getElementById('totalLabel').textContent = t.total;
+
+      // 模式徽章 + 切换动画
+      const badge = document.getElementById('modeBadge');
+      badge.textContent = mode === 'charge' ? '🔋 充电计算' : '⚡ 耗电计算';
+      badge.className = 'mode-badge ' + (mode === 'charge' ? 'charge' : 'discharge');
+      if (changed) {
+        badge.classList.remove('switch');
+        void badge.offsetWidth;
+        badge.classList.add('switch');
+      }
+    }
+
+    // ========== 电池区间可视化 ==========
+    function updateBatteryBar() {
+      const s = parseFloat(startInput.value);
+      const e = parseFloat(endInput.value);
+      const fill = document.getElementById('barFill');
+      const range = document.getElementById('bvRange');
+      const valid = !isNaN(s) && !isNaN(e) && s >= 0 && s <= 100 && e >= 0 && e <= 100 && s !== e;
+      if (valid) {
+        if (s > e) {
+          // 放电：橙色显示"结束后的剩余电量"（从0填到e），表示消耗后剩下多少
+          fill.classList.add('discharge');
+          fill.style.left = '0%';
+          fill.style.width = e + '%';
+          range.textContent = '耗至 ' + e + '%（剩余）';
+        } else {
+          // 充电：绿色从0填到结束，表示充到的电量
+          fill.classList.remove('discharge');
+          fill.style.left = '0%';
+          fill.style.width = e + '%';
+          range.textContent = '充至 ' + e + '%';
+        }
+      } else {
+        fill.classList.remove('discharge');
+        fill.style.width = '0%';
+        range.textContent = '--';
+      }
+    }
+
+    // 校验电量输入（必须为 0~100 的数字），返回错误信息；合法返回 ''
+    function validatePct(value, name) {
+      if (value === '' || value === null || isNaN(parseFloat(value))) {
+        return name + '不能为空或非数字';
+      }
+      const v = parseFloat(value);
+      if (v < 0 || v > 100) return name + '需在 0~100 之间';
+      return '';
+    }
+
+    // 整体校验，返回第一个错误信息；同时把非法输入框标红，合法输入框还原
+    function validateAll() {
+      errorMsg.textContent = '';
+
+      const start = parseFloat(startInput.value);
+      const end   = parseFloat(endInput.value);
+      const price = parseFloat(priceInput.value);
+
+      let startErr = validatePct(startInput.value, '起始电量');
+      let endErr   = validatePct(endInput.value, '结束电量');
+
+      let priceErr = '';
+      if (priceInput.value === '' || isNaN(price)) priceErr = '电价不能为空或非数字';
+      else if (price < 0) priceErr = '电价不能为负数';
+
+      // 起始/结束相同（未充也未耗）才是非法；结束>起始=充电，起始>结束=耗电
+      if (!startErr && !endErr && start === end) {
+        startErr = endErr = '起始与结束电量不能相同';
+      }
+
+      // 标记错误态
+      setErrorState('wrapStart', startErr ? 'error' : '');
+      setErrorState('wrapEnd', endErr ? 'error' : '');
+      setErrorState('wrapPrice', priceErr ? 'error' : '');
+
+      const firstErr = startErr || endErr || priceErr;
+      errorMsg.textContent = firstErr || '';
+      return firstErr;
+    }
+
+    function setErrorState(wrapId, cls) {
+      const wrap = document.getElementById(wrapId);
+      if (cls) wrap.classList.add('error');
+      else wrap.classList.remove('error');
+    }
+
+    function calculate(commit = false) {
+      const hasError = validateAll();
+      updateBatteryBar();
+      if (hasError) {
+        clearResult();
+        return;
+      }
+
+      const start = parseFloat(startInput.value);
+      const end   = parseFloat(endInput.value);
+      const price = parseFloat(priceInput.value);
+      const d = Math.abs(end - start);
+
+      // 电池本段充/放掉的电量（方向由模式决定，恒为正）
+      const kwh = Math.abs(BATTERY_KWH * (end - start) / 100);
+
+      // 理论模型：电表计费/补回电量
+      const theo = window.E7Calculator.calculateTheoreticalCharge({
+        startSoc: start, endSoc: end, batteryCapacity: BATTERY_KWH, lossRate: LOSS_RATE, price: price
+      });
+      const theoMeter = theo ? theo.meterKwh : null;
+      const theoCost = theo ? theo.totalCost : null;
+
+      // 智能实测模型（若有中位数系数）
+      const med = modelMedian();
+      const smart = (med != null)
+        ? window.E7Calculator.calculateSmartCharge({ startSoc: start, endSoc: end, medianKwhPerSoc: med, price: price })
+        : null;
+      const smartMeter = smart ? smart.meterKwh : null;
+      const smartCost = smart ? smart.totalCost : null;
+
+      // 选定当前生效模型（与 effectiveModel 一致）
+      const mode = effectiveModel();
+      const meterKwh = mode === 'smart' && smartMeter != null ? smartMeter : (theoMeter != null ? theoMeter : 0);
+      const totalCost = mode === 'smart' && smartCost != null ? smartCost : (theoCost != null ? theoCost : 0);
+
+      // 数字滚动动画展示
+      animateNumber(document.getElementById('chargeKwh'), kwh);
+      animateNumber(document.getElementById('meterKwh'), meterKwh);
+      animateNumber(document.getElementById('totalCost'), totalCost);
+
+      // 双模型对比提示（仅当实测模型可用时）
+      if (smartMeter != null && theoMeter != null && theoMeter > 0) {
+        const diff = (smartMeter - theoMeter) / theoMeter * 100;
+        const tip = document.getElementById('modelTip');
+        if (tip) {
+          tip.textContent = '🧠 实测模型预测 ¥' + smartCost.toFixed(2) + ' · 理论模型 ¥' + theoCost.toFixed(2) + ' · 差异 ' + (diff >= 0 ? '+' : '') + diff.toFixed(1) + '%';
+          tip.style.display = '';
+        }
+      } else {
+        const tip = document.getElementById('modelTip');
+        if (tip) tip.style.display = 'none';
+      }
+
+      // 按钮弹跳反馈 + 总费用放大动效
+      const btn = document.getElementById('calcBtn');
+      btn.classList.remove('pulse');
+      void btn.offsetWidth;          // 重置动画
+      btn.classList.add('pulse');
+
+      const totalRow = document.getElementById('totalRow');
+      totalRow.classList.remove('flash');
+      void totalRow.offsetWidth;
+      totalRow.classList.add('flash');
+
+      // 点主按钮时记录一条历史
+      if (commit) {
+        pushHistory({
+          mode: currentMode,
+          start: start, end: end, price: price,
+          loss: (LOSS_RATE * 100).toFixed(1),
+          cost: totalCost.toFixed(2),
+          time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+        });
+      }
+    }
+
+    function clearResult() {
+      document.getElementById('chargeKwh').textContent = '-';
+      document.getElementById('meterKwh').textContent  = '-';
+      document.getElementById('totalCost').textContent  = '-';
+      document.getElementById('totalRow').classList.remove('flash');
+    }
+
+    // ========== 复制本次结果 ==========
+    function copyResult() {
+      const btn = document.getElementById('copyBtn');
+      const c = document.getElementById('chargeKwh').textContent;
+      const m = document.getElementById('meterKwh').textContent;
+      const t = document.getElementById('totalCost').textContent;
+      const start = startInput.value;
+      const end = endInput.value;
+      const price = priceInput.value;
+      const loss = (LOSS_RATE * 100).toFixed(1);
+      if (t === '-' || c === '-') {
+        btn.textContent = '⚠️ 请先计算';
+        btn.classList.remove('copied');
+        setTimeout(() => { btn.textContent = '📋 复制本次结果'; }, 1200);
+        return;
+      }
+      const txt = currentMode === 'charge'
+        ? '【领汇E7 充电费用估算】\n起始 ' + start + '% → 结束 ' + end + '% · 电价 ' + price + ' 元/度 · 损耗 ' + loss + '%\n① 电池充入 ' + c + ' 度\n② 电表计费 ' + m + ' 度\n③ 预估总费用 ' + t + ' 元'
+        : '【领汇E7 耗电费用估算】\n起始 ' + start + '% → 结束 ' + end + '% · 电价 ' + price + ' 元/度 · 损耗 ' + loss + '%\n① 电池放电 ' + c + ' 度\n② 电表耗费 ' + m + ' 度\n③ 预估耗费 ' + t + ' 元';
+      const done = () => {
+        btn.textContent = '✅ 已复制';
+        btn.classList.add('copied');
+        setTimeout(() => { btn.textContent = '📋 复制本次结果'; btn.classList.remove('copied'); }, 1500);
+      };
+      const fail = () => {
+        btn.textContent = '❌ 复制失败';
+        setTimeout(() => { btn.textContent = '📋 复制本次结果'; }, 1200);
+      };
+      const fallback = () => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = txt;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+          done();
+        } catch (e) { fail(); }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(done).catch(fallback);
+      } else {
+        fallback();
+      }
+    }
+
+    // 同步顶部胶囊、说明与页脚中的损耗率/模型状态显示
+    function syncLossRateDisplay() {
+      const pct = (LOSS_RATE * 100).toFixed(1);
+      document.getElementById('hintLossRate').textContent = pct + '%';
+      document.getElementById('footLossRate').textContent = pct + '%';
+
+      // 顶部模型状态随生效模型联动
+      const mode = effectiveModel();
+      const tag = document.getElementById('modelTag');
+      if (mode === 'smart') {
+        const med = modelMedian();
+        const n = (window.E7Storage.getCalibration().samples || []).length;
+        tag.innerHTML = '🧠 实测模型 · ' + n + '样本 · 系数 <b>' + (med != null ? med.toFixed(3) : '—') + '</b>';
+        tag.style.color = '#6d9bff';
+      } else {
+        tag.innerHTML = '📐 理论模型 · 损耗 <b>' + pct + '%</b>';
+        tag.style.color = '';
+      }
+    }
+
+    // ========== 历史记录（localStorage，最多 10 条） ==========
+    const HIST_KEY = 'e7_history_v1';
+    function loadHistory() { try { return JSON.parse(localStorage.getItem(HIST_KEY)) || []; } catch (e) { return []; } }
+    function saveHistory(arr) { try { localStorage.setItem(HIST_KEY, JSON.stringify(arr)); } catch (e) {} }
+    function renderHistory() {
+      const el = document.getElementById('histList');
+      const arr = loadHistory();
+      if (!arr.length) {
+        el.innerHTML = '<div class="hist-empty">暂无记录，点「开始计算」后自动保存最近 10 条</div>';
+        return;
+      }
+      el.innerHTML = arr.map(h =>
+        '<div class="history-item">' +
+          '<span class="meta">' + (h.mode === 'charge' ? '🔋' : '⚡') + ' ' + h.start + '% → ' + h.end + '% · ' + h.price + ' 元/度 · 损耗' + h.loss + '%</span>' +
+          '<b>' + h.cost + '元</b>' +
+          '<small>' + h.time + '</small>' +
+        '</div>'
+      ).join('');
+    }
+    function pushHistory(rec) {
+      let arr = loadHistory();
+      arr.unshift(rec);
+      if (arr.length > 10) arr = arr.slice(0, 10);
+      saveHistory(arr);
+      renderHistory();
+    }
+    function clearHistory() { saveHistory([]); renderHistory(); }
+
+    // 损耗率校准：根据真实充电记录反算损耗率
+    function calibrate() {
+      const res = document.getElementById('calibResult');
+      const calibError = document.getElementById('calibError');
+      res.textContent = '';
+      res.className = 'calib-result';
+      calibError.textContent = '';
+
+      const start = parseFloat(document.getElementById('calStart').value);
+      const end   = parseFloat(document.getElementById('calEnd').value);
+      const price = parseFloat(document.getElementById('calPrice').value);
+      const spent = parseFloat(document.getElementById('calSpent').value);
+
+      // 输入校验
+      const setErr = (id, msg) => {
+        document.getElementById(id).classList.add('error');
+        calibError.textContent = calibError.textContent ? calibError.textContent + '；' + msg : msg;
+      };
+      const clearState = () => {
+        ['wrapCalStart', 'wrapCalEnd', 'wrapCalPrice', 'wrapCalSpent'].forEach(id =>
+          document.getElementById(id).classList.remove('error'));
+      };
+      clearState();
+
+      if (isNaN(start) || start < 0 || start > 100) setErr('wrapCalStart', '起始电量需在 0~100');
+      if (isNaN(end) || end < 0 || end > 100) setErr('wrapCalEnd', '结束电量需在 0~100');
+      if (isNaN(price) || price <= 0) setErr('wrapCalPrice', '电价需大于 0');
+      if (isNaN(spent) || spent <= 0) setErr('wrapCalSpent', '花费需大于 0');
+
+      // 校准记录必须为真实充电记录：结束电量必须高于起始电量（禁止 80→20、50→50）
+      if (!isNaN(start) && !isNaN(end) && end <= start) {
+        setErr('wrapCalEnd', '校准记录必须为真实充电记录，结束电量必须高于起始电量');
+      }
+
+      if (calibError.textContent) {
+        res.textContent = '';
+        return;
+      }
+
+      const deltaSoc = end - start;
+      // 区间过小警告
+      if (deltaSoc < 5) {
+        res.className = 'calib-result warn';
+        res.innerHTML = '⚠️ 充电区间过小（' + deltaSoc + '%），SOC 误差可能造成较大偏差。<br/>建议使用至少 10% 以上的充电记录进行校准。本次未应用。';
+        return;
+      }
+
+      // 实际充入度数
+      const chargeKwh = BATTERY_KWH * deltaSoc / 100;
+      // 实际电表度数 = 花费 / 电价
+      const meterKwh = spent / price;
+      // 实际损耗率
+      const realLoss = 1 - chargeKwh / meterKwh;
+
+      if (realLoss < 0 || realLoss >= 0.5) {
+        res.className = 'calib-result warn';
+        res.innerHTML = '⚠️ 反算损耗率为 <strong>' + (realLoss * 100).toFixed(1) + '%</strong>，超出合理范围（0~50%），请检查输入是否有误。本次未应用。';
+        return;
+      }
+
+      // 应用并同步显示，同时持久化到设置（刷新不丢失）
+      LOSS_RATE = realLoss;
+      settings.lossRate = realLoss;
+      window.E7Storage.saveSettings(settings);
+      syncLossRateDisplay();
+
+      const quality = deltaSoc >= 20 ? ' <span style="color:#16a34a">★ 高质量校准样本</span>' : '';
+      res.className = 'calib-result ok';
+      res.innerHTML = '✅ 反算损耗率 <strong>' + (realLoss * 100).toFixed(1) + '%</strong>，已应用到计算并保存。' + quality +
+        '<br/>校正依据：充入 ' + chargeKwh.toFixed(2) + ' 度 / 电表 ' + meterKwh.toFixed(2) + ' 度 / SOC差 ' + deltaSoc + '%';
+    }
+
+    // 打开 / 关闭校准弹窗
+    function openCalib() {
+      document.getElementById('calibMask').classList.add('show');
+    }
+    function closeCalib(e) {
+      // 点击遮罩空白处（事件目标为遮罩本身）或点击关闭按钮时关闭
+      if (e && e.target && e.target.id !== 'calibMask') return;
+      document.getElementById('calibMask').classList.remove('show');
+    }
+
+    // 打开 / 关闭使用说明弹窗
+    function openHint() {
+      document.getElementById('hintMask').classList.add('show');
+    }
+    function closeHint(e) {
+      if (e && e.target && e.target.id !== 'hintMask') return;
+      document.getElementById('hintMask').classList.remove('show');
+    }
+
+    // 失焦即时校验（合法则自动重算；非法则清空旧结果，避免过期数据残留）
+    [startInput, endInput, priceInput].forEach(input => {
+      input.addEventListener('blur', () => {
+        updateMode();
+        updateBatteryBar();
+        // 价格失焦时记忆为默认电价（刷新后自动填充）
+        if (input === priceInput) {
+          const v = parseFloat(input.value);
+          if (!isNaN(v) && v > 0) {
+            settings.defaultPrice = v;
+            window.E7Storage.saveSettings(settings);
+          }
+        }
+        if (validateAll()) clearResult();
+        else calculate();
+      });
+      input.addEventListener('input', () => {
+        updateMode();
+        updateBatteryBar();
+        clearResult();   // 输入变更期间旧结果一律失效
+      });
+    });
+
+    // 账本数据归一化与旧历史迁移
+    // - 旧历史首次迁移进账本
+    // - 修复账本中字符串数字 / 缺失 meterKwh 的记录（可由 费用÷电价 反推），保证统计准确
+    function migrateLedgerOnce() {
+      try {
+        let ledger = window.E7Storage.getLedger();
+        if (!ledger.length) {
+          const legacy = window.E7Storage.loadJSON(window.E7Config.KEYS.legacyHistory, null);
+          if (Array.isArray(legacy) && legacy.length) {
+            ledger = window.E7Ledger.migrateLegacyHistory(legacy);
+            window.E7Storage.saveLedger(ledger);
+          }
+        }
+        // 归一化：数字字段转 number，缺失 meterKwh 用 费用÷电价 补全
+        let changed = false;
+        ledger = ledger.map(r => {
+          const num = (v) => (v === null || v === undefined || v === '') ? null : Number(v);
+          const price = num(r.price);
+          const totalCost = num(r.totalCost);
+          const meterKwh = num(r.meterKwh);
+          const nr = Object.assign({}, r, { price: price, totalCost: totalCost, meterKwh: meterKwh });
+          if (nr.meterKwh == null && price != null && price > 0 && totalCost != null) {
+            nr.meterKwh = totalCost / price;
+            changed = true;
+          }
+          if (nr.price !== r.price || nr.totalCost !== r.totalCost || nr.meterKwh !== r.meterKwh) changed = true;
+          return nr;
+        });
+        if (changed) window.E7Storage.saveLedger(ledger);
+      } catch (e) { /* 迁移失败不影响使用 */ }
+    }
+
+    // ========== 强制主题（覆盖 CSS 的 media 查询） ==========
+    function applyTheme(theme) {
+      const root = document.documentElement;
+      root.removeAttribute('data-theme');
+      if (theme === 'dark') root.setAttribute('data-theme', 'dark');
+      else if (theme === 'light') root.setAttribute('data-theme', 'light');
+      // system: 不设属性，交回 CSS media
+    }
+    function setTheme(t) {
+      settings.theme = t; window.E7Storage.saveSettings(settings);
+      applyTheme(t); renderSettingsSegs();
+    }
+
+    // ========== 计算模型 ==========
+    function effectiveModel() {
+      const cal = window.E7Storage.getCalibration();
+      const n = (cal.samples || []).length;
+      let mode = settings.calculationMode || 'auto';
+      if (mode === 'auto') return (n >= 3 ? 'smart' : 'theoretical');
+      return mode;
+    }
+    function modelMedian() {
+      const cal = window.E7Storage.getCalibration();
+      return (cal.model && typeof cal.model.medianKwhPerSoc === 'number') ? cal.model.medianKwhPerSoc : null;
+    }
+    function setModel(m) {
+      settings.calculationMode = m; window.E7Storage.saveSettings(settings);
+      renderSettingsSegs(); const e = document.getElementById('setMsg'); if (e) { e.textContent = ''; }
+      syncLossRateDisplay();   // 切换模型后立即刷新顶部状态
+    }
+    function renderSettingsSegs() {
+      document.querySelectorAll('#segModel button').forEach(b => b.classList.toggle('on', b.getAttribute('onclick').indexOf("'"+settings.calculationMode+"'") >= 0));
+      document.querySelectorAll('#segTheme button').forEach(b => b.classList.toggle('on', b.getAttribute('onclick').indexOf("'"+settings.theme+"'") >= 0));
+    }
+
+    // ========== 通用弹窗开关 ==========
+    function closeMask(e, id) {
+      const mask = document.getElementById(id);
+      if (e && e.target) {
+        // 点遮罩空白（target 为 mask 本身）或点关闭按钮（.modal-close）才关闭；
+        // 点卡片内部其他区域不关闭
+        if (e.target === mask || (e.target.classList && e.target.classList.contains('modal-close'))) {
+          mask.classList.remove('show');
+        }
+        return;
+      }
+      mask.classList.remove('show');
+    }
+    function openLedger() { document.getElementById('ledgerMask').classList.add('show'); renderLedger(); }
+    function openStats() { document.getElementById('statsMask').classList.add('show'); renderStats(); }
+    function openModel() { document.getElementById('modelMask').classList.add('show'); renderModel(); }
+    function openSettings() {
+      document.getElementById('settingsMask').classList.add('show');
+      document.getElementById('setCapacity').value = settings.batteryCapacity;
+      document.getElementById('setLoss').value = (settings.lossRate*100).toFixed(1);
+      document.getElementById('setPrice').value = settings.defaultPrice != null ? settings.defaultPrice : '';
+      renderSettingsSegs();
+      document.getElementById('setMsg').textContent = '';
+    }
+
+    // ========== 充电账本 ==========
+    function renderLedger() {
+      const el = document.getElementById('ledgerList');
+      const records = window.E7Storage.getLedger();
+      if (!records.length) { el.innerHTML = '<div class="hist-empty">暂无账本记录</div>'; return; }
+      const rows = records.slice(0, 20).map(r =>
+        '<div class="history-item">' +
+          '<span class="meta">' + (r.startSoc!=null ? r.startSoc+'% → '+r.endSoc+'%' : '—') + ' · ' + (r.totalCost!=null?('¥'+r.totalCost.toFixed(2)):'—') + '</span>' +
+          '<small>' + (r.date||'') + '</small>' +
+          '<button class="hist-clear" onclick="ledgerDel(\'' + r.id + '\')">🗑</button>' +
+        '</div>').join('');
+      el.innerHTML = rows + (records.length>20 ? '<div class="hist-empty">仅显示最近 20 条（共 '+records.length+' 条）</div>' : '');
+    }
+    function ledgerAdd() {
+      const err = document.getElementById('ledgerErr'); err.textContent = '';
+      const start = parseFloat(document.getElementById('lgStart').value);
+      const end = parseFloat(document.getElementById('lgEnd').value);
+      const price = parseFloat(document.getElementById('lgPrice').value);
+      const cost = parseFloat(document.getElementById('lgCost').value);
+      const kmS = document.getElementById('lgKmStart').value === '' ? NaN : parseFloat(document.getElementById('lgKmStart').value);
+      const kmE = document.getElementById('lgKmEnd').value === '' ? NaN : parseFloat(document.getElementById('lgKmEnd').value);
+      const station = document.getElementById('lgStation').value.trim();
+      if (!(start>=0 && start<=100) || !(end>=0 && end<=100)) { err.textContent = '电量需在 0~100'; return; }
+      if (end <= start) { err.textContent = '结束电量必须高于起始电量（账本记录充电）'; return; }
+      if (!(price > 0)) { err.textContent = '请输入有效电价（元/度）'; return; }
+      if (!(cost > 0)) { err.textContent = '请输入本次支付费用（元）'; return; }
+      const delta = end - start;
+      const batteryKwh = settings.batteryCapacity * delta / 100;
+      // 支付费用 ÷ 电价 = 本次实际电表度数
+      const meter = cost / price;
+      const distance = (!isNaN(kmS) && !isNaN(kmE)) ? (kmE - kmS) : NaN;
+      if (!isNaN(distance) && distance <= 0) { err.textContent = '结束里程必须大于起始里程'; return; }
+      const record = {
+        startSoc: start, endSoc: end, deltaSoc: delta,
+        batteryKwh: batteryKwh, meterKwh: meter,
+        price: price, totalCost: cost,
+        station: station||null, chargerType: null,
+        mileageStart: isNaN(kmS)?null:kmS, mileageEnd: isNaN(kmE)?null:kmE,
+        distance: isNaN(distance)?null:distance,
+        model: effectiveModel(), modelCoefficient: modelMedian(), note: ''
+      };
+      const records = window.E7Ledger.addRecord(window.E7Storage.getLedger(), record);
+      window.E7Storage.saveLedger(records);
+      // 重置表单
+      ['lgStart','lgEnd','lgPrice','lgCost','lgKmStart','lgKmEnd','lgStation'].forEach(id => document.getElementById(id).value='');
+      renderLedger(); renderHistory();
+    }
+    function ledgerDel(id) {
+      if (!confirm('确定删除这条账本记录？')) return;
+      const records = window.E7Ledger.deleteRecord(window.E7Storage.getLedger(), id);
+      window.E7Storage.saveLedger(records);
+      renderLedger();
+    }
+
+    // ========== 电耗统计 ==========
+    function fmt(x, d) { return (x==null || isNaN(x)) ? '—' : x.toFixed(d); }
+    function renderStats() {
+      const el = document.getElementById('statsBody');
+      const records = window.E7Storage.getLedger();
+      const defs = [
+        ['今日', window.E7Statistics.getDailyStats(records)],
+        ['本周', window.E7Statistics.getWeeklyStats(records)],
+        ['本月', window.E7Statistics.getMonthlyStats(records)],
+        ['30天', window.E7Statistics.get30DayStats(records)],
+        ['全部', window.E7Statistics.getAllTimeStats(records)]
+      ];
+      el.innerHTML = defs.map(([name, s]) =>
+        '<div class="model-card"><div style="display:flex;justify-content:space-between;align-items:center">' +
+          '<span class="k">' + name + '</span><span class="v">' + s.count + ' 次</span></div>' +
+          '<div class="stat-line"><span>总费用</span><b>¥' + fmt(s.totalCost,2) + '</b></div>' +
+          '<div class="stat-line"><span>充电量</span><b>' + fmt(s.totalKwh,1) + ' kWh</b></div>' +
+          '<div class="stat-line"><span>平均电价</span><b>¥' + fmt(s.avgPrice,2) + ' /度</b></div>' +
+          '<div class="stat-line"><span>总里程</span><b>' + fmt(s.totalDistance,0) + ' km</b></div>' +
+          '<div class="stat-line"><span>每公里电费</span><b>¥' + fmt(s.costPerKm,3) + ' /km</b></div>' +
+          '<div class="stat-line"><span>百公里电耗(电网)</span><b>' + fmt(s.kwhPer100km,1) + ' kWh</b></div>' +
+        '</div>').join('');
+    }
+
+    // ========== 实测模型 ==========
+    function renderModel() {
+      const el = document.getElementById('modelBody');
+      const cal = window.E7Storage.getCalibration();
+      const samples = cal.samples || [];
+      const model = cal.model;
+      const conf = window.E7Calibration.getModelConfidence(samples.length);
+      const status = window.E7Calibration.modelStatus(samples.length);
+      let html = '<div class="model-card">' +
+        '<div class="stat-line"><span>实测样本</span><b>' + samples.length + ' 条</b></div>' +
+        '<div class="stat-line"><span>模型系数(中位)</span><b>' + fmt(model&&model.medianKwhPerSoc,3) + ' kWh/%</b></div>' +
+        '<div class="stat-line"><span>均值</span><b>' + fmt(model&&model.meanKwhPerSoc,3) + ' kWh/%</b></div>' +
+        '<div class="stat-line"><span>可信度</span><b>' + conf.label + '</b></div>' +
+        '<div class="stat-line"><span>状态</span><b>' + status + '</b></div>' +
+      '</div>';
+      if (samples.length) {
+        html += '<div class="model-card"><span class="k">样本明细（点击可删除）：</span>' +
+          samples.map((s,i) => '<div class="stat-line"><span>#'+(i+1)+' '+(s.date||'')+' '+(s.startSoc!=null?s.startSoc+'→'+s.endSoc+'%':'')+'</span><b>'+fmt(s.kwhPerSoc,3)+' <button class="hist-clear" onclick="modelDelSample('+i+')">🗑</button></b></div>').join('') +
+        '</div>';
+      } else {
+        html += '<div class="model-card"><span class="k">暂无实测样本，将使用理论模型。</span></div>';
+      }
+      el.innerHTML = html;
+    }
+    function modelAddSample() {
+      const err = document.getElementById('cbErr'); err.textContent='';
+      const start = parseFloat(document.getElementById('cbStart').value);
+      const end = parseFloat(document.getElementById('cbEnd').value);
+      const price = parseFloat(document.getElementById('cbPrice').value);
+      const cost = parseFloat(document.getElementById('cbCost').value);
+      if (!(start>=0&&start<=100) || !(end>=0&&end<=100)) { err.textContent='电量需在 0~100'; return; }
+      if (end <= start) { err.textContent='必须为真实充电记录，结束电量必须高于起始电量'; return; }
+      if (!(price > 0)) { err.textContent='请输入有效电价（元/度）'; return; }
+      if (!(cost > 0)) { err.textContent='请输入本次支付费用（元）'; return; }
+      const delta = end - start;
+      // 支付费用 ÷ 电价 = 本次实际电表度数
+      const meter = cost / price;
+      const coeff = window.E7Calibration.calculateSampleCoefficient({ actualMeterKwh: meter, deltaSoc: delta });
+      if (!coeff) { err.textContent='无法计算样本系数'; return; }
+      if (delta < 5) { err.textContent='充电区间过小，建议至少 10% 以上'; return; }
+      const cal = window.E7Storage.getCalibration();
+      cal.samples.push({
+        id: window.E7Ledger.uid(), date: new Date().toISOString().slice(0,10),
+        startSoc: start, endSoc: end, deltaSoc: delta,
+        actualMeterKwh: meter, kwhPerSoc: coeff,
+        price: price, cost: cost, type: 'AC'
+      });
+      cal.model = window.E7Calibration.buildCalibrationModel(cal.samples);
+      window.E7Storage.saveCalibration(cal);
+      ['cbStart','cbEnd','cbPrice','cbCost'].forEach(id=>document.getElementById(id).value='');
+      renderModel();
+      syncLossRateDisplay();
+    }
+    function modelDelSample(idx) {
+      if (!confirm('确定删除该样本？')) return;
+      const cal = window.E7Storage.getCalibration();
+      cal.samples.splice(idx, 1);
+      cal.model = window.E7Calibration.buildCalibrationModel(cal.samples);
+      window.E7Storage.saveCalibration(cal);
+      renderModel();
+      syncLossRateDisplay();
+    }
+
+    // ========== 设置：导出/导入/重置 ==========
+    function exportData() {
+      const data = window.E7Storage.exportAll();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'e7-backup-' + new Date().toISOString().slice(0,10) + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url), 1000);
+      const e = document.getElementById('setMsg'); if (e) e.textContent = '✅ 已导出备份';
+    }
+    function importData() {
+      const f = document.getElementById('importFile');
+      f.onchange = () => {
+        const file = f.files && f.files[0]; if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const data = JSON.parse(reader.result);
+            const ok = window.E7Storage.importAll(data);
+            const e = document.getElementById('setMsg');
+            if (ok) { e.textContent = '✅ 导入成功，请刷新页面'; applySettingsToApp(); }
+            else { e.textContent = '❌ 文件格式不正确，未覆盖数据'; }
+          } catch (err) {
+            document.getElementById('setMsg').textContent = '❌ 无法解析该文件';
+          }
+        };
+        reader.readAsText(file);
+      };
+      f.click();
+    }
+    function applySettingsToApp() {
+      const s = window.E7Storage.getSettings();
+      settings.batteryCapacity = s.batteryCapacity;
+      settings.lossRate = s.lossRate;
+      settings.defaultPrice = s.defaultPrice;
+      settings.calculationMode = s.calculationMode;
+      settings.theme = s.theme;
+      applyTheme(s.theme);
+      syncLossRateDisplay();
+      renderHistory();
+    }
+    function resetAll() {
+      if (!confirm('确定清空账本与重置设置？此操作不可撤销。')) return;
+      window.E7Storage.saveLedger([]);
+      const s = window.E7Storage.resetSettings();
+      window.E7Storage.saveCalibration({ samples: [], model: null });
+      applySettingsToApp();
+      const e = document.getElementById('setMsg'); if (e) e.textContent = '✅ 已重置';
+    }
+
+    // ========== PWA 注册与安装提示 ==========
+    function registerSW() {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+      let deferredPrompt = null;
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        const b = document.createElement('button');
+        b.className = 'quick-btn';
+        b.style.cssText = 'grid-column:1/-1;margin-bottom:16px';
+        b.textContent = '📲 添加到手机桌面';
+        b.onclick = async () => {
+          if (deferredPrompt) { deferredPrompt.prompt(); deferredPrompt = null; b.remove(); }
+        };
+        const row = document.querySelector('.quick-row');
+        if (row) row.prepend(b);
+      });
+    }
+
+    document.querySelectorAll('.ripple').forEach(btn => {
+      btn.addEventListener('pointerdown', e => {
+        const rect = btn.getBoundingClientRect();
+        const size = Math.max(rect.width, rect.height) * 1.1;
+        const ink = document.createElement('span');
+        ink.className = 'ripple-ink';
+        ink.style.width = ink.style.height = size + 'px';
+        ink.style.left = (e.clientX - rect.left - size / 2) + 'px';
+        ink.style.top  = (e.clientY - rect.top  - size / 2) + 'px';
+        btn.appendChild(ink);
+        ink.addEventListener('animationend', () => ink.remove());
+      });
+    });
+
+    // 页面加载后自动清空 SOC，默认电价自动填充（起始/结束始终为空）
+    window.addEventListener('DOMContentLoaded', () => {
+      startInput.value = '';
+      endInput.value = '';
+      priceInput.value = (settings.defaultPrice != null && settings.defaultPrice > 0) ? settings.defaultPrice : '';
+      updateMode();
+      clearResult();
+      updateBatteryBar();
+      renderHistory();
+      applyTheme(settings.theme);
+      migrateLedgerOnce();
+      registerSW();
+    });
+  </script>
+
+  <!-- 充电账本弹窗 -->
+  <div class="modal-mask" id="ledgerMask" onclick="closeMask(event,'ledgerMask')">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>📒 充电账本</span>
+        <button class="modal-close" onclick="closeMask(event,'ledgerMask')">✕</button>
+      </div>
+      <details class="hint" style="margin-bottom:10px">
+        <summary style="padding:9px 0">➕ 新增充电记录</summary>
+        <div class="hint-body">
+          <div class="calib-grid">
+            <div class="input-group"><span class="input-label">起始电量</span><div class="input-wrap"><input id="lgStart" type="number" inputmode="decimal" placeholder="20" min="0" max="100"><span class="unit">%</span></div></div>
+            <div class="input-group"><span class="input-label">结束电量</span><div class="input-wrap"><input id="lgEnd" type="number" inputmode="decimal" placeholder="80" min="0" max="100"><span class="unit">%</span></div></div>
+            <div class="input-group"><span class="input-label">电价</span><div class="input-wrap"><input id="lgPrice" type="number" inputmode="decimal" placeholder="0.82" step="0.01"><span class="unit">元/度</span></div></div>
+            <div class="input-group"><span class="input-label">支付费用</span><div class="input-wrap"><input id="lgCost" type="number" inputmode="decimal" placeholder="31.49"><span class="unit">元</span></div></div>
+          </div>
+          <div class="calib-grid" style="margin-top:8px">
+            <div class="input-group"><span class="input-label">起始里程（可选）</span><div class="input-wrap"><input id="lgKmStart" type="number" inputmode="numeric" placeholder="0"><span class="unit">km</span></div></div>
+            <div class="input-group"><span class="input-label">结束里程（可选）</span><div class="input-wrap"><input id="lgKmEnd" type="number" inputmode="numeric" placeholder="0"><span class="unit">km</span></div></div>
+          </div>
+          <div class="input-group" style="margin-top:8px"><span class="input-label">充电站（可选）</span><div class="input-wrap"><input id="lgStation" type="text" placeholder="如：山阳XX站"></div></div>
+          <button class="calc-btn calib-btn" onclick="ledgerAdd()">💾 保存为账本记录</button>
+          <span class="error-msg" id="ledgerErr"></span>
+        </div>
+      </details>
+      <div id="ledgerList"></div>
+    </div>
+  </div>
+
+  <!-- 电耗统计弹窗 -->
+  <div class="modal-mask" id="statsMask" onclick="closeMask(event,'statsMask')">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>📊 电耗统计</span>
+        <button class="modal-close" onclick="closeMask(event,'statsMask')">✕</button>
+      </div>
+      <div id="statsBody"></div>
+    </div>
+  </div>
+
+  <!-- 实测模型弹窗 -->
+  <div class="modal-mask" id="modelMask" onclick="closeMask(event,'modelMask')">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>🧠 实测模型</span>
+        <button class="modal-close" onclick="closeMask(event,'modelMask')">✕</button>
+      </div>
+      <div id="modelBody"></div>
+      <details class="hint" style="margin:10px 0 0">
+        <summary>➕ 录入实测样本</summary>
+        <div class="hint-body">
+          <div class="calib-grid">
+            <div class="input-group"><span class="input-label">起始电量</span><div class="input-wrap"><input id="cbStart" type="number" inputmode="decimal" placeholder="20" min="0" max="100"><span class="unit">%</span></div></div>
+            <div class="input-group"><span class="input-label">结束电量</span><div class="input-wrap"><input id="cbEnd" type="number" inputmode="decimal" placeholder="80" min="0" max="100"><span class="unit">%</span></div></div>
+            <div class="input-group"><span class="input-label">电价</span><div class="input-wrap"><input id="cbPrice" type="number" inputmode="decimal" placeholder="0.82"><span class="unit">元/度</span></div></div>
+            <div class="input-group"><span class="input-label">支付费用</span><div class="input-wrap"><input id="cbCost" type="number" inputmode="decimal" placeholder="31.49"><span class="unit">元</span></div></div>
+          </div>
+          <button class="calc-btn calib-btn" onclick="modelAddSample()">🧬 保存样本</button>
+          <span class="error-msg" id="cbErr"></span>
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <!-- 设置弹窗 -->
+  <div class="modal-mask" id="settingsMask" onclick="closeMask(event,'settingsMask')">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>⚙️ 设置</span>
+        <button class="modal-close" onclick="closeMask(event,'settingsMask')">✕</button>
+      </div>
+      <div class="calib-grid">
+        <div class="input-group"><span class="input-label">电池容量</span><div class="input-wrap"><input id="setCapacity" type="number" inputmode="decimal" value="57.6"><span class="unit">kWh</span></div></div>
+        <div class="input-group"><span class="input-label">理论损耗率</span><div class="input-wrap"><input id="setLoss" type="number" inputmode="decimal" value="11.8"><span class="unit">%</span></div></div>
+        <div class="input-group full"><span class="input-label">默认电价</span><div class="input-wrap"><input id="setPrice" type="number" inputmode="decimal" placeholder="0.92"><span class="unit">元/度</span></div></div>
+        <div class="input-group full"><span class="input-label">计算模型</span>
+          <div class="seg" id="segModel">
+            <button onclick="setModel('auto')">自动</button><button onclick="setModel('smart')">实测</button><button onclick="setModel('theoretical')">理论</button>
+          </div>
+        </div>
+        <div class="input-group full"><span class="input-label">主题</span>
+          <div class="seg" id="segTheme">
+            <button onclick="setTheme('system')">跟随系统</button><button onclick="setTheme('light')">浅色</button><button onclick="setTheme('dark')">深色</button>
+          </div>
+        </div>
+      </div>
+      <div class="row-actions">
+        <button class="copy-btn" style="margin-top:12px" onclick="exportData()">⬇️ 导出 JSON</button>
+        <button class="copy-btn" style="margin-top:8px" onclick="importData()">⬆️ 导入备份</button>
+        <button class="copy-btn" style="margin-top:8px" onclick="resetAll()">♻️ 清空账本/重置</button>
+      </div>
+      <span class="error-msg" id="setMsg"></span>
+      <input type="file" id="importFile" accept=".json,application/json" style="display:none" />
+    </div>
+  </div>
+</body>
+</html>
